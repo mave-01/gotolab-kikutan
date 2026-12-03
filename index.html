@@ -10,6 +10,8 @@
             --success: #2ecc71;
             --danger: #e74c3c;
             --warning: #f1c40f;
+            --spring: #e67e96;
+            --fall: #d35400;
             --bg: #f5f6fa;
             --text: #2f3640;
         }
@@ -57,6 +59,8 @@
         .btn-danger { background-color: var(--danger); }
         .btn-warning { background-color: #e67e22; }
         .btn-secondary { background-color: #95a5a6; }
+        .btn-spring { background-color: var(--spring); font-size: 20px; font-weight: bold; padding: 22px; }
+        .btn-fall { background-color: var(--fall); font-size: 20px; font-weight: bold; padding: 22px; }
         
         .btn-small {
             width: auto;
@@ -70,6 +74,13 @@
             justify-content: space-between;
             align-items: center;
             margin-bottom: 15px;
+        }
+
+        .term-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-top: 30px;
         }
         
         input[type="text"], input[type="password"] {
@@ -223,8 +234,16 @@
         <input type="password" id="password-input" placeholder="パスワード">
         <button class="btn" onclick="checkPassword()">ログイン</button>
         
-        <!-- ★ ここを中国語版リポジトリの実際のURLに書き換えてください -->
-        <a href="https://mave-01.github.io/gotolab-kikutan_ch/" class="btn btn-warning" style="text-decoration: none; text-align: center; margin-top: 20px; display: block; background-color: #7f8fa6; box-sizing: border-box;">🇨🇳 切换至中文版</a>
+        <a href="index_ch.html" class="btn btn-warning" style="text-decoration: none; text-align: center; margin-top: 20px; display: block; background-color: #7f8fa6; box-sizing: border-box;">🇨🇳 切换至中文版</a>
+    </div>
+
+    <div id="screen-term" class="screen">
+        <h1>学期を選択</h1>
+        <p style="text-align:center; color: #7f8fa6;">学習・テストする学期を選んでください</p>
+        <div class="term-buttons">
+            <button class="btn btn-spring" onclick="selectTerm('spring')"> 春学期</button>
+            <button class="btn btn-fall" onclick="selectTerm('fall')"> 秋学期</button>
+        </div>
     </div>
 
     <div id="screen-loading" class="screen">
@@ -232,11 +251,12 @@
     </div>
 
     <div id="screen-select" class="screen">
-        <div style="display: flex; justify-content: flex-end; margin-bottom: 10px;">
+        <div class="header-bar">
+            <button class="btn btn-secondary btn-small" onclick="showScreen('screen-term')">◀ 学期選択</button>
             <button class="btn btn-small sound-toggle-btn" style="background-color: #95a5a6;" onclick="toggleSound()">🔇 音声: OFF</button>
         </div>
 
-        <h2>ゼミの回を選択</h2>
+        <h2 id="select-title">ゼミの回を選択</h2>
         <div class="session-grid" id="session-buttons"></div>
 
         <hr style="margin: 30px 0; border: none; border-top: 2px dashed #dcdde1;">
@@ -330,7 +350,12 @@
     let currentWord = null;
     let roundNumber = 1;
     let isWaitingForNext = false;
-    let isRetrying = false; // 練習モードでの打ち直し中フラグ
+    let isRetrying = false;
+
+    let currentTerm = null;
+    let currentTermLabel = '';
+    let sliderMaxId = 1120;
+    let isSliderInitialized = false;
 
     let correctCount = 0;
     let wrongCount = 0;
@@ -342,7 +367,12 @@
 
     let isSoundEnabled = false;
 
-    const SYSTEM_PASSWORD = "gotolab"; 
+    const SYSTEM_PASSWORD = "gotolab";
+    const TERM_CONFIG = {
+        spring: { label: '春学期', file: 'words_spring.json' },
+        fall:   { label: '秋学期', file: 'words_fall.json' }
+    };
+
     const correctAudio = new Audio('correct.mp3');
     const wrongAudio = new Audio('wrong.mp3');
 
@@ -380,37 +410,55 @@
     function checkPassword() {
         const pass = document.getElementById('password-input').value;
         if (pass === SYSTEM_PASSWORD) {
-            loadData();
+            // ★ 将来、月から自動判定にしたい場合はここを以下に変更するだけでOK:
+            // const month = new Date().getMonth() + 1;
+            // selectTerm((month >= 4 && month <= 8) ? 'spring' : 'fall');
+            showScreen('screen-term');
         } else {
             alert('パスワードが違います');
         }
     }
 
-    async function loadData() {
+    function selectTerm(termKey) {
+        const config = TERM_CONFIG[termKey];
+        if (!config) return;
+        currentTerm = termKey;
+        currentTermLabel = config.label;
+        loadData(config.file);
+    }
+
+    async function loadData(fileName) {
         showScreen('screen-loading');
         try {
-            const response = await fetch('words.json?' + new Date().getTime());
+            const response = await fetch(fileName + '?' + new Date().getTime());
             if (!response.ok) throw new Error("JSON読み込みエラー");
             wordData = await response.json();
             
+            document.getElementById('select-title').innerText = `【${currentTermLabel}】ゼミの回を選択`;
             initSliders(); 
             generateSessionButtons();
             showScreen('screen-select');
         } catch (error) {
-            alert("データの読み込みに失敗しました。");
+            alert(`データの読み込みに失敗しました (${fileName})`);
             console.error(error);
+            showScreen('screen-term');
         }
     }
 
     function initSliders() {
-        const maxId = Math.max(...wordData.map(w => w.id));
+        sliderMaxId = Math.max(...wordData.map(w => w.id));
         const startSlider = document.getElementById('custom-start');
         const endSlider = document.getElementById('custom-end');
         const startVal = document.getElementById('custom-start-val');
         const endVal = document.getElementById('custom-end-val');
 
-        startSlider.max = maxId; endSlider.max = maxId; endSlider.value = maxId;
-        startVal.max = maxId; endVal.max = maxId; endVal.value = maxId;
+        startSlider.min = 1; startSlider.max = sliderMaxId; startSlider.value = 1;
+        endSlider.min = 1;   endSlider.max = sliderMaxId;   endSlider.value = sliderMaxId;
+        startVal.min = 1;    startVal.max = sliderMaxId;    startVal.value = 1;
+        endVal.min = 1;      endVal.max = sliderMaxId;      endVal.value = sliderMaxId;
+
+        if (isSliderInitialized) return;
+        isSliderInitialized = true;
 
         startSlider.addEventListener('input', () => {
             if (parseInt(startSlider.value) > parseInt(endSlider.value)) {
@@ -431,7 +479,7 @@
         startVal.addEventListener('change', () => {
             let val = parseInt(startVal.value);
             if (isNaN(val) || val < 1) val = 1;
-            if (val > maxId) val = maxId;
+            if (val > sliderMaxId) val = sliderMaxId;
             if (val > parseInt(endVal.value)) { endVal.value = val; endSlider.value = val; }
             startVal.value = val; startSlider.value = val;
         });
@@ -439,7 +487,7 @@
         endVal.addEventListener('change', () => {
             let val = parseInt(endVal.value);
             if (isNaN(val) || val < 1) val = 1;
-            if (val > maxId) val = maxId;
+            if (val > sliderMaxId) val = sliderMaxId;
             if (val < parseInt(startVal.value)) { startVal.value = val; startSlider.value = val; }
             endVal.value = val; endSlider.value = val;
         });
@@ -473,7 +521,7 @@
     }
 
     function showExamPrep(sessionNum, words) {
-        document.getElementById('exam-prep-session').innerText = `第${sessionNum}回`;
+        document.getElementById('exam-prep-session').innerText = `${currentTermLabel} 第${sessionNum}回`;
         document.getElementById('exam-start-btn').onclick = () => startRound(words, 1, true, true);
         showScreen('screen-exam-prep');
     }
@@ -485,10 +533,10 @@
         let targetWords;
         if (customWords) {
             targetWords = customWords;
-            document.getElementById('sub-select-title').innerText = `カスタム範囲 (No.${minId}〜${maxId})`;
+            document.getElementById('sub-select-title').innerText = `【${currentTermLabel}】カスタム範囲 (No.${minId}〜${maxId})`;
         } else {
             targetWords = wordData.filter(w => w.session === sessionNum);
-            document.getElementById('sub-select-title').innerText = `第${sessionNum}回 - 範囲選択`;
+            document.getElementById('sub-select-title').innerText = `【${currentTermLabel}】第${sessionNum}回 - 範囲選択`;
         }
 
         if (!customWords) {
@@ -660,7 +708,6 @@
         const userAnswer = input.value.trim().toLowerCase();
         const correctAnswer = currentWord.word.trim().toLowerCase();
         
-        // 練習モードの打ち直し判定
         if (isRetrying) {
             if (userAnswer === correctAnswer) {
                 playCorrectSound();
@@ -689,7 +736,6 @@
             return;
         }
 
-        // 初回の通常判定
         if (userAnswer === correctAnswer) {
             playCorrectSound();
             input.disabled = true;
@@ -740,7 +786,6 @@
         document.getElementById('idk-btn').style.display = 'none';
 
         if (isExamMode) {
-            // 本番テスト：従来通り「次へ」で進行
             isWaitingForNext = true;
             feedbackArea.innerHTML = `正解: <span style="font-size:24px;">${currentWord.word}</span><br><span style="font-size:14px; color:#7f8fa6;">あなたの入力: ${userAnswer}</span>`;
             input.style.display = 'none';
@@ -750,7 +795,6 @@
             nextBtn.className = 'btn btn-danger';
             nextBtn.focus();
         } else {
-            // 練習モード：正解のスペルを打ち直すまで待機
             isRetrying = true;
             feedbackArea.innerHTML =
                 `正解: <span style="font-size:24px; user-select:none;">${currentWord.word}</span><br>` +
