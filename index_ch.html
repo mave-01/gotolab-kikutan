@@ -234,6 +234,7 @@
         <input type="password" id="password-input" placeholder="密码">
         <button class="btn" onclick="checkPassword()">登录</button>
         
+        <!-- ※ 別リポジトリの場合は日本語版の本番URLに書き換えてください -->
         <a href="index.html" class="btn btn-warning" style="text-decoration: none; text-align: center; margin-top: 20px; display: block; background-color: #7f8fa6; box-sizing: border-box;">🇯🇵 日本語版に切り替える</a>
     </div>
 
@@ -241,8 +242,8 @@
         <h1>选择学期</h1>
         <p style="text-align:center; color: #7f8fa6;">请选择要学习或测试的学期</p>
         <div class="term-buttons">
-            <button class="btn btn-spring" onclick="selectTerm('spring')"> 春季学期</button>
-            <button class="btn btn-fall" onclick="selectTerm('fall')"> 秋季学期</button>
+            <button class="btn btn-spring" onclick="selectTerm('spring')">春季学期</button>
+            <button class="btn btn-fall" onclick="selectTerm('fall')">秋季学期</button>
         </div>
     </div>
 
@@ -252,8 +253,11 @@
 
     <div id="screen-select" class="screen">
         <div class="header-bar">
-            <button class="btn btn-secondary btn-small" onclick="showScreen('screen-term')">◀ 切换学期</button>
-            <button class="btn btn-small sound-toggle-btn" style="background-color: #95a5a6;" onclick="toggleSound()">🔇 声音: 关</button>
+            <button class="btn btn-secondary btn-small" onclick="showScreen('screen-term')">◀ 选择学期</button>
+            <div style="display: flex; gap: 6px;">
+                <button class="btn btn-small retry-toggle-btn" style="background-color: var(--primary);" onclick="toggleRetryMode()">✍️ 拼写重练: 开</button>
+                <button class="btn btn-small sound-toggle-btn" style="background-color: #95a5a6;" onclick="toggleSound()">🔇 声音: 关</button>
+            </div>
         </div>
 
         <h2 id="select-title">选择测验期数</h2>
@@ -312,9 +316,12 @@
             <div id="live-reward-container" style="display:none; font-weight:bold; color:#e67e22; font-size:18px; margin: 0 10px;">
                 💰 <span id="live-reward-display">0</span> 日元
             </div>
-
+            
             <div style="text-align: right;">
-                <button class="btn btn-small sound-toggle-btn" style="background-color: #95a5a6; margin-bottom: 5px; display: inline-block;" onclick="toggleSound()">🔇 声音: 关</button>
+                <div style="display: flex; justify-content: flex-end; gap: 5px; margin-bottom: 5px;">
+                    <button id="test-retry-toggle-btn" class="btn btn-small retry-toggle-btn" style="background-color: var(--primary);" onclick="toggleRetryMode()">✍️ 拼写重练: 开</button>
+                    <button class="btn btn-small sound-toggle-btn" style="background-color: #95a5a6;" onclick="toggleSound()">🔇 声音: 关</button>
+                </div>
                 <div class="progress" id="progress-text"></div>
             </div>
         </div>
@@ -359,12 +366,14 @@
 
     let correctCount = 0;
     let wrongCount = 0;
+
     let timerInterval = null;
     let remainingTime = 0;
     let isExamMode = false;
     let isLastQuestion = false;
 
     let isSoundEnabled = false;
+    let isRetryModeEnabled = true;
 
     const SYSTEM_PASSWORD = "gotolab";
     const TERM_CONFIG = {
@@ -389,16 +398,41 @@
         });
     }
 
+    function toggleRetryMode() {
+        isRetryModeEnabled = !isRetryModeEnabled;
+        const btns = document.querySelectorAll('.retry-toggle-btn');
+        btns.forEach(btn => {
+            if (isRetryModeEnabled) {
+                btn.innerHTML = '✍️ 拼写重练: 开';
+                btn.style.backgroundColor = 'var(--primary)';
+            } else {
+                btn.innerHTML = '✍️ 拼写重练: 关';
+                btn.style.backgroundColor = '#95a5a6';
+            }
+        });
+
+        // 打ち直し待機中にOFFへ切り替えた場合、そのまま次へ進めるようにする
+        if (!isRetryModeEnabled && isRetrying) {
+            isRetrying = false;
+            isWaitingForNext = true;
+            document.getElementById('answer-input').style.display = 'none';
+            const nextBtn = document.getElementById('next-btn');
+            nextBtn.style.display = 'block';
+            nextBtn.className = 'btn btn-danger';
+            nextBtn.focus();
+        }
+    }
+
     function playCorrectSound() {
         if (!isSoundEnabled) return; 
         const soundClone = correctAudio.cloneNode();
-        soundClone.play().catch(e => console.log(e));
+        soundClone.play().catch(error => { console.log(error); });
     }
 
     function playWrongSound() {
         if (!isSoundEnabled) return; 
         const soundClone = wrongAudio.cloneNode();
-        soundClone.play().catch(e => console.log(e));
+        soundClone.play().catch(error => { console.log(error); });
     }
 
     function showScreen(screenId) {
@@ -409,7 +443,7 @@
     function checkPassword() {
         const pass = document.getElementById('password-input').value;
         if (pass === SYSTEM_PASSWORD) {
-            // ★ 将来改为按月份自动判定时，只需替换为以下代码：
+            // ★ 将来、月から自動判定にしたい場合はここを以下に変更するだけでOK:
             // const month = new Date().getMonth() + 1;
             // selectTerm((month >= 4 && month <= 8) ? 'spring' : 'fall');
             showScreen('screen-term');
@@ -495,6 +529,7 @@
     function generateSessionButtons() {
         const container = document.getElementById('session-buttons');
         container.innerHTML = '';
+        
         const sessions = [...new Set(wordData.map(w => w.session))].sort((a, b) => a - b);
         
         sessions.forEach(sessionNum => {
@@ -570,6 +605,7 @@
             examBtn.onclick = () => showExamPrep(sessionNum, targetWords);
             container.appendChild(examBtn);
         }
+
         showScreen('screen-sub-select');
     }
 
@@ -608,7 +644,12 @@
         } else {
             rewardContainer.style.display = 'none';
         }
-        
+
+        const testRetryBtn = document.getElementById('test-retry-toggle-btn');
+        if (testRetryBtn) {
+            testRetryBtn.style.display = isExamMode ? 'none' : 'inline-block';
+        }
+
         if (useTimer) {
             remainingTime = 180; 
             timerDisplay.style.display = 'block';
@@ -627,6 +668,7 @@
         } else {
             timerDisplay.style.display = 'none';
         }
+
         showScreen('screen-test');
         displayQuestion();
     }
@@ -646,6 +688,7 @@
     function updateProgressUI() {
         const total = currentQueue.length;
         const current = Math.min(currentQuestionIndex + 1, total);
+        
         let roundText = isExamMode ? "" : `轮次: ${roundNumber} | `;
         
         document.getElementById('progress-text').innerHTML = 
@@ -767,7 +810,7 @@
             wrongQueue.push(currentWord);
             wrongCount++;
             updateProgressUI();
-            updateLiveReward();
+            updateLiveReward(); 
         }
 
         const input = document.getElementById('answer-input');
@@ -780,7 +823,7 @@
         feedbackArea.style.display = 'block';
         document.getElementById('idk-btn').style.display = 'none';
 
-        if (isExamMode) {
+        if (isExamMode || !isRetryModeEnabled) {
             isWaitingForNext = true;
             feedbackArea.innerHTML = `正确答案: <span style="font-size:24px;">${currentWord.word}</span><br><span style="font-size:14px; color:#7f8fa6;">你的输入: ${userAnswer}</span>`;
             input.style.display = 'none';
@@ -834,7 +877,9 @@
                 <div class="reward-text">获得奖金: ${finalScore} 日元</div><br>
                 <span style="font-size: 14px; color: #7f8fa6;">(正确+80 / 错误-20)</span>
             `;
+            
             actionBtn.style.display = 'none';
+
         } else {
             if (wrongQueue.length === 0) {
                 title.innerText = "🎉 全部正确！";
