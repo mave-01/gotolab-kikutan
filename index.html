@@ -281,8 +281,13 @@
 
     <div id="screen-sub-select" class="screen">
         <div class="header-bar">
-            <button class="btn btn-secondary btn-small" onclick="showScreen('screen-select')">◀ 戻る</button>
+        <button class="btn btn-secondary btn-small" onclick="showScreen('screen-term')">◀ 学期選択</button>
+            <div style="display: flex; gap: 6px;">
+                <button class="btn btn-small retry-toggle-btn" style="background-color: var(--primary);" onclick="toggleRetryMode()">✍️ 打ち直し: ON</button>
+                <button class="btn btn-small sound-toggle-btn" style="background-color: #95a5a6;" onclick="toggleSound()">🔇 音声: OFF</button>
         </div>
+        </div>
+
         <h2 id="sub-select-title">出題範囲を選択</h2>
         <div class="session-grid" id="sub-session-buttons"></div>
     </div>
@@ -314,9 +319,13 @@
             </div>
             
             <div style="text-align: right;">
-                <button class="btn btn-small sound-toggle-btn" style="background-color: #95a5a6; margin-bottom: 5px; display: inline-block;" onclick="toggleSound()">🔇 音声: OFF</button>
+                <div style="display: flex; justify-content: flex-end; gap: 5px; margin-bottom: 5px;">
+                    <button id="test-retry-toggle-btn" class="btn btn-small retry-toggle-btn" style="background-color: var(--primary);" onclick="toggleRetryMode()">✍️ 打ち直し: ON</button>
+                    <button class="btn btn-small sound-toggle-btn" style="background-color: #95a5a6;" onclick="toggleSound()">🔇 音声: OFF</button>
+                </div>
                 <div class="progress" id="progress-text"></div>
             </div>
+
         </div>
         
         <div class="card" id="test-card">
@@ -366,6 +375,8 @@
     let isLastQuestion = false;
 
     let isSoundEnabled = false;
+    let isRetryModeEnabled = true; 
+
 
     const SYSTEM_PASSWORD = "gotolab";
     const TERM_CONFIG = {
@@ -389,6 +400,32 @@
             }
         });
     }
+
+        function toggleRetryMode() {
+        isRetryModeEnabled = !isRetryModeEnabled;
+        const btns = document.querySelectorAll('.retry-toggle-btn');
+        btns.forEach(btn => {
+            if (isRetryModeEnabled) {
+                btn.innerHTML = '✍️ 打ち直し: ON';
+                btn.style.backgroundColor = 'var(--primary)';
+            } else {
+                btn.innerHTML = '✍️ 打ち直し: OFF';
+                btn.style.backgroundColor = '#95a5a6';
+            }
+        });
+
+        // 打ち直し待機中にOFFへ切り替えた場合、そのまま次へ進めるようにする
+        if (!isRetryModeEnabled && isRetrying) {
+            isRetrying = false;
+            isWaitingForNext = true;
+            document.getElementById('answer-input').style.display = 'none';
+            const nextBtn = document.getElementById('next-btn');
+            nextBtn.style.display = 'block';
+            nextBtn.className = 'btn btn-danger';
+            nextBtn.focus();
+        }
+    }
+
 
     function playCorrectSound() {
         if (!isSoundEnabled) return; 
@@ -611,7 +648,11 @@
         } else {
             rewardContainer.style.display = 'none';
         }
-        
+        const testRetryBtn = document.getElementById('test-retry-toggle-btn');
+        if (testRetryBtn) {
+            testRetryBtn.style.display = isExamMode ? 'none' : 'inline-block';
+        }
+
         if (useTimer) {
             remainingTime = 180; 
             timerDisplay.style.display = 'block';
@@ -785,7 +826,7 @@
         feedbackArea.style.display = 'block';
         document.getElementById('idk-btn').style.display = 'none';
 
-        if (isExamMode) {
+        if (isExamMode || !isRetryModeEnabled) {
             isWaitingForNext = true;
             feedbackArea.innerHTML = `正解: <span style="font-size:24px;">${currentWord.word}</span><br><span style="font-size:14px; color:#7f8fa6;">あなたの入力: ${userAnswer}</span>`;
             input.style.display = 'none';
